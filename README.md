@@ -1,10 +1,71 @@
 # prompt-leak-scan
 
-**Zero-dependency offline CLI to scan prompts, crash logs, CSVs, JSONs, and `stdin` for leaked API keys, JWTs, credentialed DB URLs, private keys, and PII — with masked CI logs (`--no-raw` default) and deterministic `--scrub` anonymization.**
+**Zero-dependency offline CLI & GitHub Action to scan prompts, crash logs, CSVs, JSONs, and `stdin` for leaked API keys, JWTs, credentialed DB URLs, private keys, and PII — with masked CI logs (`--no-raw` default) and deterministic `--scrub` anonymization.**
 
+[![CI](https://github.com/CHInatsuShita/prompt-leak-scan/actions/workflows/ci.yml/badge.svg)](https://github.com/CHInatsuShita/prompt-leak-scan/actions/workflows/ci.yml)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](./package.json)
 [![Node >=20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org/)
+
+---
+
+## Use in GitHub Actions (`uses: CHInatsuShita/prompt-leak-scan@v1`)
+
+Add an offline, zero-dependency leak gate to any Pull Request or push workflow in seconds. Every finding is **masked by default** (`AKIA••••••••LE`, `eyJ••••.eyJ••••.••••`) in logs, inline PR annotations, and the **GitHub Actions Step Summary** Markdown table — so a failed CI run never echoes raw credentials.
+
+```yaml
+name: Prompt Leak Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  prompt-leak-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scan prompts & fixtures for leaked secrets or PII
+        id: leak_scan
+        uses: CHInatsuShita/prompt-leak-scan@v1
+        with:
+          path: prompts/
+          fail-on-leaks: 'true'
+          include-ip: 'false'
+          include-dob: 'false'
+          entities: 'Meridian Health:COMPANY'
+          write-summary: 'true'
+
+      - name: Inspect outputs
+        if: always()
+        run: |
+          echo "Status: ${{ steps.leak_scan.outputs.status }}"
+          echo "Files scanned: ${{ steps.leak_scan.outputs.files-scanned }}"
+          echo "Leaks found: ${{ steps.leak_scan.outputs.leaks-found }}"
+```
+
+### Action Inputs
+
+| Input | Default | Description |
+| :--- | :--- | :--- |
+| `path` | `.` | File or directory path (or comma/newline-separated paths) to scan. Skips `.git`, `node_modules`, build artifacts, and binary files automatically. |
+| `fail-on-leaks` | `'true'` | Exit with code `1` when one or more secrets or PII leaks are detected. Set `'false'` for audit-only mode while still populating outputs and Step Summary. |
+| `include-ip` | `'false'` | Also detect IPv4 and IPv6 addresses (ignores version strings like `v1.2.3.4` and timestamps). |
+| `include-dob` | `'false'` | Also detect context-anchored and CSV/JSON dates of birth. |
+| `entities` | `''` | Optional comma-separated custom entities to detect (e.g. `"Meridian Health:COMPANY,Project Nova:PROJECT"`). |
+| `write-summary` | `'true'` | Write a masked Markdown audit table to `$GITHUB_STEP_SUMMARY` with zero raw secrets logged. |
+
+### Action Outputs
+
+| Output | Example | Description |
+| :--- | :--- | :--- |
+| `leaks-found` | `'0'` / `'15'` | Total number of secrets and PII leaks detected across all scanned files. |
+| `files-scanned` | `'12'` | Total number of text/prompt/CSV/JSON files scanned. |
+| `status` | `'pass'` / `'fail'` | Scan verdict (`'pass'` when `0` leaks found, `'fail'` when `>= 1` leak found). |
+
+> **Need to scrub prompts interactively in your browser and 1-click re-hydrate AI replies?** Try **[PromptScrub Web App](https://promptscrub.pages.dev)** — part of **[ZeroUpload Studio](https://zeroupload-hub.pages.dev)**, running 100% locally in your browser with zero uploads.
 
 ---
 

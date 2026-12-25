@@ -13,6 +13,8 @@
     "anonymizer",
     "privacy",
     "ci-cd",
+    "github-action",
+    "github-actions",
     "security",
     "cli"
   ],

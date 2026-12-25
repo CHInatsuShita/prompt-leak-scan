@@ -5,15 +5,115 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   test:
+    name: Unit Tests (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['20', '22']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: ${{ matrix.node-version }}
       - run: npm test
       - run: node bin/prompt-leak-scan.mjs --demo --expect-fail
       - run: node bin/prompt-leak-scan.mjs --demo --scrub | node bin/prompt-leak-scan.mjs -
+
+  dogfood-action:
+    name: Dogfood GitHub Action (uses: ./)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate clean and synthetic leaky dogfood fixtures
+        shell: bash
+        run: |
+          node --input-type=module << 'EOF'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import { getDemoPromptPayload } from './src/scanner.mjs';
+
+          const root = path.join(process.env.RUNNER_TEMP, 'prompt-leak-scan-dogfood');
+          const cleanDir = path.join(root, 'clean');
+          const leakyDir = path.join(root, 'leaky');
+          fs.mkdirSync(cleanDir, { recursive: true });
+          fs.mkdirSync(leakyDir, { recursive: true });
+
+          fs.writeFileSync(
+            path.join(cleanDir, 'prompt.md'),
+            'Summarize Q4 latency trends with zero secrets.\nPlaceholder: ${API_KEY}\n',
+            'utf8',
+          );
+          fs.writeFileSync(
+            path.join(cleanDir, 'sample.json'),
+            JSON.stringify({ service: 'prompt-eval', status: 'ok', version: 'v1.0.0' }, null, 2),
+            'utf8',
+          );
+
+          const syntheticLeak = [
+            getDemoPromptPayload(),
+            'Server IP: 198.51.100.42 | DOB: 1986-09-14 | Org: Meridian Health',
+          ].join('\n');
+          fs.writeFileSync(path.join(leakyDir, 'incident.log'), syntheticLeak, 'utf8');
+          EOF
+
+      - name: Dogfood Action on clean fixture (expect pass)
+        id: clean-scan
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/prompt-leak-scan-dogfood/clean
+          fail-on-leaks: 'true'
+
+      - name: Verify clean fixture outputs
+        shell: bash
+        run: |
+          echo "status=${{ steps.clean-scan.outputs.status }}"
+          echo "files-scanned=${{ steps.clean-scan.outputs.files-scanned }}"
+          echo "leaks-found=${{ steps.clean-scan.outputs.leaks-found }}"
+          test "${{ steps.clean-scan.outputs.status }}" = "pass"
+          test "${{ steps.clean-scan.outputs.files-scanned }}" = "2"
+          test "${{ steps.clean-scan.outputs.leaks-found }}" = "0"
+
+      - name: Dogfood Action on synthetic leaky fixture (fail-on-leaks=false)
+        id: leaky-scan
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/prompt-leak-scan-dogfood/leaky
+          fail-on-leaks: 'false'
+          include-ip: 'true'
+          include-dob: 'true'
+          entities: 'Meridian Health:COMPANY'
+
+      - name: Verify leaky fixture outputs
+        shell: bash
+        run: |
+          echo "status=${{ steps.leaky-scan.outputs.status }}"
+          echo "files-scanned=${{ steps.leaky-scan.outputs.files-scanned }}"
+          echo "leaks-found=${{ steps.leaky-scan.outputs.leaks-found }}"
+          test "${{ steps.leaky-scan.outputs.status }}" = "fail"
+          test "${{ steps.leaky-scan.outputs.files-scanned }}" = "1"
+          test "${{ steps.leaky-scan.outputs.leaks-found }}" -gt 0
+
+      - name: Dogfood Action blocking mode on synthetic leaky fixture (expect failure)
+        id: blocking-scan
+        continue-on-error: true
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/prompt-leak-scan-dogfood/leaky
+          fail-on-leaks: 'true'
+          write-summary: 'false'
+
+      - name: Verify blocking mode exited non-zero with outputs
+        shell: bash
+        run: |
+          echo "outcome=${{ steps.blocking-scan.outcome }}"
+          echo "status=${{ steps.blocking-scan.outputs.status }}"
+          echo "leaks-found=${{ steps.blocking-scan.outputs.leaks-found }}"
+          test "${{ steps.blocking-scan.outcome }}" = "failure"
+          test "${{ steps.blocking-scan.outputs.status }}" = "fail"
+          test "${{ steps.blocking-scan.outputs.leaks-found }}" -gt 0

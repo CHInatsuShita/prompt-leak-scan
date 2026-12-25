@@ -1,0 +1,58 @@
+name: 'Prompt Leak Scan'
+description: 'Zero-dependency offline scanner for leaked API keys, JWTs, DB URLs, PEM keys, and PII in prompts, logs, CSVs, and JSONs.'
+author: 'CHInatsuShita'
+branding:
+  icon: 'shield'
+  color: 'green'
+
+inputs:
+  path:
+    description: 'File or directory path (or comma/newline-separated paths) to scan for leaked secrets and PII.'
+    required: false
+    default: '.'
+  fail-on-leaks:
+    description: 'Fail the workflow step (exit 1) when one or more secrets or PII leaks are detected.'
+    required: false
+    default: 'true'
+  include-ip:
+    description: 'Also detect IPv4 and IPv6 addresses.'
+    required: false
+    default: 'false'
+  include-dob:
+    description: 'Also detect context-anchored and CSV/JSON dates of birth.'
+    required: false
+    default: 'false'
+  entities:
+    description: 'Optional comma-separated custom entities to detect (e.g. "Meridian Health:COMPANY,Project Nova:PROJECT").'
+    required: false
+    default: ''
+  write-summary:
+    description: 'Write a masked Markdown audit summary table to the GitHub Actions Step Summary.'
+    required: false
+    default: 'true'
+
+outputs:
+  leaks-found:
+    description: 'Total number of secret and PII leaks detected across all scanned files.'
+    value: ${{ steps.scan.outputs.leaks-found }}
+  files-scanned:
+    description: 'Total number of files scanned.'
+    value: ${{ steps.scan.outputs.files-scanned }}
+  status:
+    description: 'Scan result status: "pass" (0 leaks) or "fail" (>=1 leak).'
+    value: ${{ steps.scan.outputs.status }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run Prompt Leak Scan
+      id: scan
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_ON_LEAKS: ${{ inputs.fail-on-leaks }}
+        INPUT_INCLUDE_IP: ${{ inputs.include-ip }}
+        INPUT_INCLUDE_DOB: ${{ inputs.include-dob }}
+        INPUT_ENTITIES: ${{ inputs.entities }}
+        INPUT_WRITE_SUMMARY: ${{ inputs.write-summary }}
+      run: node "${{ github.action_path }}/scripts/run-action.mjs"
