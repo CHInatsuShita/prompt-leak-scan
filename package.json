@@ -1,0 +1,37 @@
+{
+  "name": "prompt-leak-scan",
+  "version": "1.0.0",
+  "description": "Zero-dependency offline CLI to scan prompts, logs, CSVs, JSONs, and stdin for leaked API keys, JWTs, DB URLs, private keys, and PII — with masked CI output and deterministic --scrub anonymization.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "llm-security",
+    "secret-scanner",
+    "pii-redaction",
+    "prompt-security",
+    "dlp",
+    "anonymizer",
+    "privacy",
+    "ci-cd",
+    "security",
+    "cli"
+  ],
+  "bin": {
+    "prompt-leak-scan": "./bin/prompt-leak-scan.mjs"
+  },
+  "exports": {
+    ".": "./src/scanner.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "demo": "node bin/prompt-leak-scan.mjs --demo"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CHInatsuShita/prompt-leak-scan.git"
+  },
+  "homepage": "https://promptscrub.pages.dev"
+}
