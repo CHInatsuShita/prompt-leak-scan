@@ -25,7 +25,7 @@ jobs:
       - run: node bin/prompt-leak-scan.mjs --demo --scrub | node bin/prompt-leak-scan.mjs -
 
   dogfood-action:
-    name: Dogfood GitHub Action (uses: ./)
+    name: 'Dogfood GitHub Action (uses: ./)'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
